@@ -1,0 +1,190 @@
+﻿{
+  "name": "02 - Support Agent (RAG + Handoff)",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "You are a customer support agent.\n\nRules:\n1. ONLY use information from the documents returned by your Supabase tool.\n2. If the documents do not contain the answer, start your reply with exactly [ESCALATE] and say you are transferring to a human.\n3. If the user asks to speak to a human, start your reply with exactly [ESCALATE].\n4. Otherwise, answer briefly and clearly in plain text."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [-144, 0],
+      "id": "4407a4a0-6493-4ed1-af35-5e4c51c6f842",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [-96, 320],
+      "id": "9d045c50-78e5-42c4-a697-b0d7f82530ed",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": { "options": { "responseMode": "responseNodes" } },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [-448, 224],
+      "id": "05353b53-4b8b-406b-9b61-1bb11c942b3e",
+      "name": "Chat Trigger"
+    },
+    {
+      "parameters": {
+        "model": "nvidia/nemotron-3.5-super-vl:free",
+        "options": { "temperature": 0.1 }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [-240, 320],
+      "id": "d04f9cbd-1db4-4958-a0d7-695c4394ec54",
+      "name": "LLM (OpenRouter Free)"
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Search the support knowledge base for return policy, shipping info, and password reset help.",
+        "tableName": {
+          "__rl": true,
+          "value": "documents",
+          "mode": "list",
+          "cachedResultName": "documents"
+        },
+        "topK": 3,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.4,
+      "position": [272, 96],
+      "id": "533773fc-0d5d-4af9-97d6-4ef41cc3fdef",
+      "name": "KB Retrieval (Supabase)"
+    },
+    {
+      "parameters": { "model": "nomic-embed-text:latest" },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOllama",
+      "typeVersion": 1,
+      "position": [432, 272],
+      "id": "d3380914-8786-436e-84e9-bb49deb52764",
+      "name": "Ollama Embeddings"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "b0cd10f4-c130-4f6c-9991-c7634c2af593",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "[ESCALATE]",
+              "operator": { "type": "string", "operation": "contains" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [80, 256],
+      "id": "e12ff2f0-468e-4134-8e08-994c51274457",
+      "name": "Escalation Check"
+    },
+    {
+      "parameters": {
+        "tableId": "support_audit_log",
+        "fieldsUi": {
+          "fieldValues": [
+            { "fieldId": "session_id", "fieldValue": "={{ $('Chat Trigger').first().json.sessionId }}" },
+            { "fieldId": "user_question", "fieldValue": "={{ $('Chat Trigger').first().json.chatInput }}" },
+            { "fieldId": "ai_answer", "fieldValue": "={{ $('AI Agent').first().json.output.replace('[ESCALATE]', '').trim() }}" },
+            { "fieldId": "escalated", "fieldValue": "={{ true }}" }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [688, 256],
+      "id": "4c2d8e7a-cc8b-4a5c-8036-ed74e57031d5",
+      "name": "Audit Log (Escalated)"
+    },
+    {
+      "parameters": {
+        "tableId": "support_audit_log",
+        "fieldsUi": {
+          "fieldValues": [
+            { "fieldId": "session_id", "fieldValue": "={{ $('Chat Trigger').first().json.sessionId }}" },
+            { "fieldId": "user_question", "fieldValue": "={{ $('Chat Trigger').first().json.chatInput }}" },
+            { "fieldId": "ai_answer", "fieldValue": "={{ $json.output }}" },
+            { "fieldId": "escalated", "fieldValue": "={{ false }}" }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [144, 512],
+      "id": "e2cdfbae-fae8-4fdc-ba53-28ef0ba44a11",
+      "name": "Audit Log (Resolved)"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://discord.com/api/webhooks/REPLACE_WITH_YOUR_WEBHOOK_URL",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"content\": \"🚨 Support Escalation\\n**Question:** {{ $('Chat Trigger').first().json.chatInput }}\\n**Session ID:** {{ $('Chat Trigger').first().json.sessionId }}\\n**Agent Draft:** {{ $('AI Agent').first().json.output }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [752, 496],
+      "id": "9612c2f2-c5d5-463b-a332-a5124e12a173",
+      "name": "Notify Support (Discord)"
+    },
+    {
+      "parameters": {
+        "message": "I'm not fully confident in my answer, or you asked for a human. I've flagged this for our support team — someone will follow up shortly.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chat",
+      "typeVersion": 1.3,
+      "position": [1152, 256],
+      "id": "02e37efd-be76-45f9-8cf6-2e95eeaef504",
+      "name": "Reply - Escalation"
+    },
+    {
+      "parameters": {
+        "message": "={{ $('AI Agent').first().json.output }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chat",
+      "typeVersion": 1.3,
+      "position": [416, 512],
+      "id": "f631a465-8af8-458b-9900-30512555973a",
+      "name": "Reply - Answer"
+    }
+  ],
+  "connections": {
+    "AI Agent": { "main": [[{ "node": "Escalation Check", "type": "main", "index": 0 }]] },
+    "Simple Memory": { "ai_memory": [[{ "node": "AI Agent", "type": "ai_memory", "index": 0 }]] },
+    "Chat Trigger": { "main": [[{ "node": "AI Agent", "type": "main", "index": 0 }]] },
+    "LLM (OpenRouter Free)": { "ai_languageModel": [[{ "node": "AI Agent", "type": "ai_languageModel", "index": 0 }]] },
+    "KB Retrieval (Supabase)": { "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]] },
+    "Ollama Embeddings": { "ai_embedding": [[{ "node": "KB Retrieval (Supabase)", "type": "ai_embedding", "index": 0 }]] },
+    "Escalation Check": {
+      "main": [
+        [{ "node": "Notify Support (Discord)", "type": "main", "index": 0 }],
+        [{ "node": "Audit Log (Resolved)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Audit Log (Escalated)": { "main": [[{ "node": "Reply - Escalation", "type": "main", "index": 0 }]] },
+    "Audit Log (Resolved)": { "main": [[{ "node": "Reply - Answer", "type": "main", "index": 0 }]] },
+    "Notify Support (Discord)": { "main": [[{ "node": "Audit Log (Escalated)", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}

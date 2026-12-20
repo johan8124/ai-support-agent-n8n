@@ -1,0 +1,72 @@
+﻿{
+  "name": "01 - KB Ingestion",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [-48, -16],
+      "id": "f99faf9a-033c-45a0-af3d-31aff920afd6",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  {\n    json: {\n      text: \"Our return policy allows returns within 30 days of purchase with a valid receipt. Refunds are processed within 5 business days.\",\n      metadata: { source: \"Return Policy\" }\n    }\n  },\n  {\n    json: {\n      text: \"Standard shipping takes 3 to 5 business days. Express shipping takes 1 to 2 business days and costs $15.\",\n      metadata: { source: \"Shipping Info\" }\n    }\n  },\n  {\n    json: {\n      text: \"To reset your password, go to the login page, click 'Forgot Password', and follow the email link. The link expires in 1 hour.\",\n      metadata: { source: \"Account Help\" }\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [176, -16],
+      "id": "a968d32f-b73d-447b-88bc-fb4d6b83ded0",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": {
+          "__rl": true,
+          "value": "documents",
+          "mode": "list",
+          "cachedResultName": "documents"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.4,
+      "position": [400, 0],
+      "id": "b32ad459-6990-4199-95c5-bd385d0571b6",
+      "name": "Supabase Vector Store"
+    },
+    {
+      "parameters": { "model": "nomic-embed-text:latest" },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOllama",
+      "typeVersion": 1,
+      "position": [448, 208],
+      "id": "862f5b66-9834-4021-9fa9-4053d06b38d1",
+      "name": "Embeddings Ollama"
+    },
+    {
+      "parameters": {
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              { "name": "source", "value": "={{ $json.metadata.source }}" }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [576, 256],
+      "id": "d84808b6-7a0f-4dbf-8525-a396fd921ff4",
+      "name": "Default Data Loader"
+    }
+  ],
+  "connections": {
+    "When clicking ‘Execute workflow’": { "main": [[{ "node": "Code in JavaScript", "type": "main", "index": 0 }]] },
+    "Code in JavaScript": { "main": [[{ "node": "Supabase Vector Store", "type": "main", "index": 0 }]] },
+    "Embeddings Ollama": { "ai_embedding": [[{ "node": "Supabase Vector Store", "type": "ai_embedding", "index": 0 }]] },
+    "Default Data Loader": { "ai_document": [[{ "node": "Supabase Vector Store", "type": "ai_document", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}
