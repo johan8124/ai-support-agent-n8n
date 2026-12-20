@@ -8,7 +8,19 @@ Support teams spend hours answering repetitive policy questions and triaging unk
 - **02 — Support Agent**: Chat Trigger -> AI Agent (OpenRouter free LLM + Window Buffer Memory) -> Supabase Vector Store retrieval tool -> Escalation Check (`[ESCALATE]`):
   - Resolved -> Audit Log (`escalated = false`) -> Reply - Answer
   - Escalated -> Discord Webhook Alert -> Audit Log (`escalated = true`) -> Reply - Escalation
+## Screenshots
 
+### Workflow Canvas
+![Support Agent Workflow](screenshots/agent-canvas.png)
+
+### Chat Demo (Normal Answer + Escalation)
+![Chat Demo](screenshots/chat-demo.png)
+
+### Audit Log (Supabase)
+![Audit Log](screenshots/audit-log.png)
+
+### Human Handoff Alert (Discord)
+![Discord Alert](screenshots/discord-alert.png)
 ## Tech Stack
 - n8n (self-hosted via Docker/WSL2)
 - Supabase Postgres + pgvector
